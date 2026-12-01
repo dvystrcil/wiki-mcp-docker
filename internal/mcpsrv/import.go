@@ -31,13 +31,20 @@ import (
 //
 // Env config:
 //   N8N_TG_IMPORT_URL    — n8n webhook URL (default: prod URL below)
-//   N8N_TG_IMPORT_TOKEN  — bearer token, sent as Authorization header
-//                          when set; missing is permitted for dev/test
+//   N8N_TG_IMPORT_TOKEN  — required; sent in the X-TG-Import-Token header,
+//                          which the webhook checks (n8n Header Auth). When
+//                          unset the tool returns status `error` naming the
+//                          variable and makes no request: an unauthenticated
+//                          call would only come back as a bare 403.
 //
 // Tracked: dvystrcil/homelab#240.
 
 const (
 	defaultImportURL = "https://n8n.sirddail.net/webhook/tg-import"
+
+	// importAuthHeader carries N8N_TG_IMPORT_TOKEN. The webhook uses n8n
+	// Header Auth with this header name and rejects calls without it.
+	importAuthHeader = "X-TG-Import-Token"
 
 	// GH Actions cold-start + checkout + import + commit + push fits well
 	// within 60s. 90s gives headroom for runner warm-up and TG slowness.
@@ -127,6 +134,13 @@ func addImport(server *mcp.Server, store *wiki.Store) {
 
 		url := getenvOr("N8N_TG_IMPORT_URL", defaultImportURL)
 		token := os.Getenv("N8N_TG_IMPORT_TOKEN")
+		if token == "" {
+			return jsonResult(importResponse{
+				Status:  "error",
+				Tried:   args.Term,
+				Message: "wiki_import is not configured: N8N_TG_IMPORT_TOKEN is not set, and the import webhook requires it in the " + importAuthHeader + " header. No request was sent.",
+			}), nil
+		}
 
 		payload, err := json.Marshal(args)
 		if err != nil {
@@ -144,9 +158,7 @@ func addImport(server *mcp.Server, store *wiki.Store) {
 		}
 		httpReq.Header.Set("Content-Type", "application/json")
 		httpReq.Header.Set("Accept", "application/json")
-		if token != "" {
-			httpReq.Header.Set("Authorization", "Bearer "+token)
-		}
+		httpReq.Header.Set(importAuthHeader, token)
 
 		client := &http.Client{Timeout: importTimeout}
 		resp, err := client.Do(httpReq)

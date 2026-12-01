@@ -27,6 +27,20 @@ egress from this binary.
 `WIKI_ROOT` (env or `--wiki-root` flag) points at the `wiki/` directory
 inside the cloned repo. Default: `/data/wiki/current/wiki`.
 
+## wiki_import
+
+`wiki_import` is the one tool that makes a network call: it POSTs to an n8n
+webhook that imports a Tolkien Gateway page into the wiki.
+
+| Env var               | Required | Purpose |
+|-----------------------|----------|---------|
+| `N8N_TG_IMPORT_URL`   | no       | Webhook URL. Default: `https://n8n.sirddail.net/webhook/tg-import`. |
+| `N8N_TG_IMPORT_TOKEN` | yes      | Shared secret, sent in the `X-TG-Import-Token` header. The webhook uses n8n Header Auth with that header name and the same value. |
+
+If `N8N_TG_IMPORT_TOKEN` is unset, `wiki_import` sends nothing and returns
+`status: error` with a message naming the variable. The other tools work
+without it.
+
 ## Transports
 
 | Mode             | When                                  |
