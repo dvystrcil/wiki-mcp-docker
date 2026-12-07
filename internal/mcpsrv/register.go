@@ -323,7 +323,7 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 		Name: "wiki_write",
 		Description: "Create or overwrite a wiki page. Writes to the local mount; a git-sync sidecar in the deploy pod " +
 			"commits + pushes on a separate schedule. WILL REFUSE: writes under raw/ (immutable per AGENTS.md), invalid " +
-			"domain/slug (must be lowercase-kebab), or invalid type (must be entities/concepts/sources/syntheses). " +
+			"domain/slug (must be lowercase-kebab), or an invalid type (a folder: entities/concepts/sources/syntheses, or the page's type: entity/concept/source/synthesis). " +
 			"Provide the FULL page body including the YAML frontmatter. " +
 			"The response includes a `dangling` list — any [[wikilink]] in the body you just wrote that doesn't " +
 			"resolve to an existing page in any domain. Each entry is either a target you should write next " +
@@ -340,7 +340,7 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 			Type: "object",
 			Properties: map[string]*jsonschema.Schema{
 				"domain": {Type: "string", Description: "Target domain, e.g. \"one-ring\"."},
-				"type":   {Type: "string", Description: "Page type directory: entities, concepts, sources, or syntheses.", Enum: []any{"entities", "concepts", "sources", "syntheses"}},
+				"type":   {Type: "string", Description: "Page type: the folder (entities, concepts, sources, syntheses) or the page's own type (entity, concept, source, synthesis).", Enum: []any{"entities", "concepts", "sources", "syntheses", "entity", "concept", "source", "synthesis"}},
 				"slug":   {Type: "string", Description: "Slug (filename without .md). Must be lowercase-kebab."},
 				"body":   {Type: "string", Description: "Full page content including YAML frontmatter at the top."},
 			},
@@ -359,6 +359,10 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 		}
 		// A table row's [[slug|Display]] renders as two broken cells on
 		// Quartz; save the escaped form and report how many were changed.
+		// The page's own type (synthesis) names the same folder (#54).
+		if dir, ok := wiki.TypeDir(args.Type); ok {
+			args.Type = dir
+		}
 		body, escaped := wiki.EscapeTableWikilinks(args.Body)
 		args.Body = body
 		if err := store.Write(args.Domain, args.Type, args.Slug, args.Body); err != nil {
