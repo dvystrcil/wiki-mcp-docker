@@ -27,8 +27,10 @@ func addEditSection(server *mcp.Server, store *wiki.Store) {
 			"(frontmatter included). Prefer this to wiki_write for any change to an existing page that fits in one section, " +
 			"including renaming a heading. A section runs from its heading line to the next heading of the same or a higher " +
 			"level, so its subsections are part of it. `section` names the heading as wiki_lookup lists it in `sections`. " +
-			"`text` is the whole new section and must START with a heading of the same level (change its words to rename it); " +
-			"it may hold deeper subheadings but no heading of the same or a higher level. Refuses, writing nothing, if the page " +
+			"`text` is the whole new section and must START with a heading of the same level; " +
+			"to RENAME a heading, send only the new heading line as `text` (e.g. \"# New Title\") and everything under it is kept, " +
+			"which works for the page title too. Otherwise `text` " +
+			"may hold deeper subheadings but no heading of the same or a higher level. Refuses, writing nothing, if the page " +
 			"or section does not exist, if two headings share that name, or if `text` breaks those rules. Read the section " +
 			"first (wiki_lookup with `section`). The response reports `dangling` links in the new text and the page's " +
 			"`schema_violations`, as wiki_write does.",
@@ -38,7 +40,7 @@ func addEditSection(server *mcp.Server, store *wiki.Store) {
 				"domain":  {Type: "string", Description: "Wiki domain, e.g. \"fiction\"."},
 				"slug":    {Type: "string", Description: "Slug of the existing page."},
 				"section": {Type: "string", Description: "The heading to replace, as listed in wiki_lookup's `sections` (case-insensitive)."},
-				"text":    {Type: "string", Description: "The new section, starting with its heading line at the same level."},
+				"text":    {Type: "string", Description: "The new section, starting with its heading line at the same level. Only a heading line renames the heading and keeps the section's content."},
 			},
 			Required: []string{"domain", "slug", "section", "text"},
 		},
@@ -129,9 +131,29 @@ func replaceSection(raw, body, name, text string) (string, string, error) {
 		}
 	}
 
+	// Only a heading line: rename the heading and keep everything under it.
+	// Without this, renaming a page title (the H1 section is the whole page)
+	// meant resending the whole page (#55 live check).
+	if len(th) == 1 && strings.TrimSpace(text[lineEnd(text, 0):]) == "" {
+		le := lineEnd(body, h.start)
+		line := strings.TrimRight(text[:lineEnd(text, 0)], "\n")
+		nl := body[h.start:le][len(strings.TrimRight(body[h.start:le], "\n")):]
+		prefix := raw[:len(raw)-len(body)]
+		return prefix + body[:h.start] + line + nl + body[le:], th[0].text, nil
+	}
+
 	old := body[h.start:end]
 	trail := old[len(strings.TrimRight(old, "\n")):]
 	newSection := strings.TrimRight(text, "\n") + trail
 	prefix := raw[:len(raw)-len(body)]
 	return prefix + body[:h.start] + newSection + body[end:], th[0].text, nil
+}
+
+// lineEnd returns the offset just past the line that starts at start,
+// including its newline, or len(s) for the last line.
+func lineEnd(s string, start int) int {
+	if i := strings.IndexByte(s[start:], '\n'); i >= 0 {
+		return start + i + 1
+	}
+	return len(s)
 }
