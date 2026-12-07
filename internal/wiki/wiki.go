@@ -302,6 +302,12 @@ var stopWords = map[string]bool{
 	"which": true, "who": true, "why": true, "with": true,
 }
 
+// QueryTerms is the list of words Search matches for query, so a caller can
+// show where those words occur (wiki-mcp-docker#52).
+func QueryTerms(query string) []string {
+	return queryTerms(strings.ToLower(strings.TrimSpace(query)))
+}
+
 // queryTerms splits a lowercased query into distinct search words, dropping
 // stop words and one-letter words unless nothing else is left.
 func queryTerms(q string) []string {

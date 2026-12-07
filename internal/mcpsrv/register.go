@@ -199,8 +199,9 @@ func addSearch(server *mcp.Server, store *wiki.Store) {
 		Annotations: readOnly(),
 		Description: "Search a domain's wiki pages by keyword. Each query word is matched on its own against aliases, slug, title, tags, and body — case-insensitive. " +
 			"Returns pages matching at least half of the words, best first (more words matched, and alias/slug/title hits, rank higher). " +
-			"`hits` is the total; at most `limit` results (default 10) are returned, and `truncated` is true when more matched. Returns the metadata of each hit; " +
-			"call wiki_lookup to retrieve full page bodies.",
+			"`hits` is the total; at most `limit` results (default 10) are returned, and `truncated` is true when more matched. Returns the metadata of each hit and, when the body matched, " +
+			"`section` (the heading the match sits under) and `snippet` (up to 200 characters of the matching text): a page can match on a " +
+			"section deep inside it that its name does not mention. Call wiki_lookup (with `section`) to read the page.",
 		InputSchema: &jsonschema.Schema{
 			Type: "object",
 			Properties: map[string]*jsonschema.Schema{
@@ -233,6 +234,10 @@ func addSearch(server *mcp.Server, store *wiki.Store) {
 		results := make([]map[string]any, len(shown))
 		for i, p := range shown {
 			results[i] = pageSummary(p, false)
+			if section, snippet, ok := searchMatch(p.Body, args.Query); ok {
+				results[i]["section"] = section
+				results[i]["snippet"] = snippet
+			}
 		}
 		out := map[string]any{
 			"domain":  args.Domain,
