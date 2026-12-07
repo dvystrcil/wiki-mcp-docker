@@ -36,6 +36,24 @@ import (
 // PageTypeDirs are the four canonical type directories under each domain.
 var PageTypeDirs = []string{"entities", "concepts", "sources", "syntheses"}
 
+// singularTypes maps each page's own frontmatter type to its folder. A model
+// writing a page reads `type: synthesis` in it and passes that (#54).
+var singularTypes = map[string]string{
+	"entity": "entities", "concept": "concepts", "source": "sources", "synthesis": "syntheses",
+}
+
+// TypeDir returns the folder for t, which may be the folder name or the
+// page's singular type. ok is false for anything else.
+func TypeDir(t string) (dir string, ok bool) {
+	for _, d := range PageTypeDirs {
+		if t == d {
+			return d, true
+		}
+	}
+	dir, ok = singularTypes[t]
+	return dir, ok
+}
+
 // typeForDir maps directory name → frontmatter `type:` value.
 var typeForDir = map[string]string{
 	"entities":  "entity",
@@ -706,16 +724,12 @@ func (s *Store) Write(domain, typeDir, slug, body string) error {
 	if !slugRe.MatchString(slug) {
 		return fmt.Errorf("invalid slug %q (must match %s)", slug, slugRe.String())
 	}
-	validType := false
-	for _, t := range PageTypeDirs {
-		if typeDir == t {
-			validType = true
-			break
-		}
+	dirName, ok := TypeDir(typeDir)
+	if !ok {
+		return fmt.Errorf("invalid type %q (use a folder: entities, concepts, sources, syntheses; "+
+			"or the page's type: entity, concept, source, synthesis)", typeDir)
 	}
-	if !validType {
-		return fmt.Errorf("invalid typeDir %q (must be one of %v)", typeDir, PageTypeDirs)
-	}
+	typeDir = dirName
 	dir := filepath.Join(s.root, domain, typeDir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("mkdir %q: %w", dir, err)
