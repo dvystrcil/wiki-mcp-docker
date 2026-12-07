@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/dvystrcil/wiki-mcp-docker/internal/wiki"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -336,7 +337,10 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 			"rewrite the page to fix every entry before moving on. `schema_checked: false` means no schema " +
 			"was available, not that the page is clean. " +
 			"`escaped_table_links` counts [[slug|Display]] links inside markdown table rows that were saved as " +
-			"[[slug\\|Display]] (an unescaped pipe splits the table cell); the saved body differs from yours by exactly that.",
+			"[[slug\\|Display]] (an unescaped pipe splits the table cell); the saved body differs from yours by exactly that. " +
+			"When it overwrites a page, the existing frontmatter keeps its key order and spelling: only values you changed change, " +
+			"keys you left out are removed, new keys are appended, and a null/empty key the page lacks is not added " +
+			"(`frontmatter_layout_kept: true`). To change part of a page, wiki_edit_section is cheaper.",
 		InputSchema: &jsonschema.Schema{
 			Type: "object",
 			Properties: map[string]*jsonschema.Schema{
@@ -365,6 +369,14 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 			args.Type = dir
 		}
 		body, escaped := wiki.EscapeTableWikilinks(args.Body)
+		// Rewriting an existing page keeps its frontmatter's order and
+		// spelling; only changed values change (llm-wiki 590f42d).
+		kept := false
+		if page, err := store.Lookup(args.Domain, args.Slug); err == nil && page.TypeDir == args.Type {
+			if raw, err := os.ReadFile(page.Path); err == nil {
+				body, kept = keepFrontmatterLayout(string(raw), body)
+			}
+		}
 		args.Body = body
 		if err := store.Write(args.Domain, args.Type, args.Slug, args.Body); err != nil {
 			return errorResult(err.Error()), nil
@@ -378,12 +390,13 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 		// fixes them next turn instead of a human weeks later.
 		violations, checked := store.ValidatePage(args.Domain, args.Type, args.Body)
 		return jsonResult(map[string]any{
-			"path":                fmt.Sprintf("wiki/%s/%s/%s.md", args.Domain, args.Type, args.Slug),
-			"bytes":               len(args.Body),
-			"dangling":            dangling,
-			"schema_checked":      checked,
-			"schema_violations":   violations,
-			"escaped_table_links": escaped,
+			"path":                    fmt.Sprintf("wiki/%s/%s/%s.md", args.Domain, args.Type, args.Slug),
+			"bytes":                   len(args.Body),
+			"dangling":                dangling,
+			"schema_checked":          checked,
+			"schema_violations":       violations,
+			"escaped_table_links":     escaped,
+			"frontmatter_layout_kept": kept,
 		}), nil
 	})
 }
