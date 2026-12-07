@@ -23,6 +23,7 @@ func RegisterAll(server *mcp.Server, store *wiki.Store) []string {
 		{"wiki_search", addSearch},
 		{"wiki_neighbors", addNeighbors},
 		{"wiki_write", addWrite},
+		{"wiki_edit_section", addEditSection},
 		{"wiki_list_domains", addListDomains},
 		{"wiki_import", addImport},
 		{"wiki_audit", addAudit},

@@ -1,0 +1,137 @@
+package mcpsrv
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/dvystrcil/wiki-mcp-docker/internal/wiki"
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// ---- tool: wiki_edit_section ----
+//
+// wiki_write replaces a whole page, so a one-line change resends all of it
+// and risks every other line. In twui chat a458d9f5 a heading rename came
+// back with the frontmatter reordered, `aliases: null` added and
+// author_validated quoted (#55). This tool replaces one section and leaves
+// every other byte of the file as it was.
+
+func addEditSection(server *mcp.Server, store *wiki.Store) {
+	tool := &mcp.Tool{
+		Name: "wiki_edit_section",
+		Description: "Replace ONE section of an existing wiki page, leaving the rest of the file byte-for-byte unchanged " +
+			"(frontmatter included). Prefer this to wiki_write for any change to an existing page that fits in one section, " +
+			"including renaming a heading. A section runs from its heading line to the next heading of the same or a higher " +
+			"level, so its subsections are part of it. `section` names the heading as wiki_lookup lists it in `sections`. " +
+			"`text` is the whole new section and must START with a heading of the same level (change its words to rename it); " +
+			"it may hold deeper subheadings but no heading of the same or a higher level. Refuses, writing nothing, if the page " +
+			"or section does not exist, if two headings share that name, or if `text` breaks those rules. Read the section " +
+			"first (wiki_lookup with `section`). The response reports `dangling` links in the new text and the page's " +
+			"`schema_violations`, as wiki_write does.",
+		InputSchema: &jsonschema.Schema{
+			Type: "object",
+			Properties: map[string]*jsonschema.Schema{
+				"domain":  {Type: "string", Description: "Wiki domain, e.g. \"fiction\"."},
+				"slug":    {Type: "string", Description: "Slug of the existing page."},
+				"section": {Type: "string", Description: "The heading to replace, as listed in wiki_lookup's `sections` (case-insensitive)."},
+				"text":    {Type: "string", Description: "The new section, starting with its heading line at the same level."},
+			},
+			Required: []string{"domain", "slug", "section", "text"},
+		},
+	}
+	server.AddTool(tool, func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var args struct {
+			Domain  string `json:"domain"`
+			Slug    string `json:"slug"`
+			Section string `json:"section"`
+			Text    string `json:"text"`
+		}
+		if e := decodeArgs(req, &args); e != nil {
+			return e, nil
+		}
+		page, err := store.Lookup(args.Domain, args.Slug)
+		if err != nil {
+			return errorResult(err.Error()), nil
+		}
+		raw, err := os.ReadFile(page.Path)
+		if err != nil {
+			return errorResult(err.Error()), nil
+		}
+		text, escaped := wiki.EscapeTableWikilinks(args.Text)
+		updated, heading, err := replaceSection(string(raw), page.Body, args.Section, text)
+		if err != nil {
+			return errorResult(err.Error()), nil
+		}
+		if err := store.Write(args.Domain, page.TypeDir, args.Slug, updated); err != nil {
+			return errorResult(err.Error()), nil
+		}
+		dangling, _ := store.DanglingInBody(args.Domain, text)
+		violations, checked := store.ValidatePage(args.Domain, page.TypeDir, updated)
+		return jsonResult(map[string]any{
+			"path":                fmt.Sprintf("wiki/%s/%s/%s.md", args.Domain, page.TypeDir, args.Slug),
+			"section":             heading,
+			"bytes":               len(updated),
+			"dangling":            dangling,
+			"schema_checked":      checked,
+			"schema_violations":   violations,
+			"escaped_table_links": escaped,
+		}), nil
+	})
+}
+
+// replaceSection returns raw with the section named name, in body (raw's
+// text after the frontmatter, a suffix of raw), replaced by text. It returns
+// the new section's heading text. The line breaks that ended the old section
+// end the new one, so the spacing before the next heading stays as it was.
+func replaceSection(raw, body, name, text string) (string, string, error) {
+	want := strings.ToLower(strings.TrimSpace(strings.TrimLeft(name, "# ")))
+	if want == "" {
+		return "", "", errors.New("section is empty: name a heading from wiki_lookup's `sections`")
+	}
+	hs := headings(body)
+	idx := -1
+	for i, h := range hs {
+		if strings.ToLower(h.text) != want {
+			continue
+		}
+		if idx >= 0 {
+			return "", "", fmt.Errorf("two headings are named %q; this page needs wiki_write (read it in full first)", hs[i].text)
+		}
+		idx = i
+	}
+	if idx < 0 {
+		return "", "", errors.New(unknownSection(name, hs))
+	}
+	h := hs[idx]
+	end := len(body)
+	for _, n := range hs[idx+1:] {
+		if n.level <= h.level {
+			end = n.start
+			break
+		}
+	}
+
+	text = strings.TrimLeft(text, "\n")
+	th := headings(text)
+	if len(th) == 0 || th[0].start != 0 {
+		return "", "", fmt.Errorf("text must start with the section's heading line (%s %s)", strings.Repeat("#", h.level), h.text)
+	}
+	if th[0].level != h.level {
+		return "", "", fmt.Errorf("text starts with a level-%d heading; %q is level %d", th[0].level, h.text, h.level)
+	}
+	for _, n := range th[1:] {
+		if n.level <= h.level {
+			return "", "", fmt.Errorf("text holds another heading at level %d or higher (%q): edit one section at a time", h.level, n.text)
+		}
+	}
+
+	old := body[h.start:end]
+	trail := old[len(strings.TrimRight(old, "\n")):]
+	newSection := strings.TrimRight(text, "\n") + trail
+	prefix := raw[:len(raw)-len(body)]
+	return prefix + body[:h.start] + newSection + body[end:], th[0].text, nil
+}

@@ -16,7 +16,7 @@ func TestToolAnnotations_ReadToolsAreReadOnly(t *testing.T) {
 	want := map[string]bool{
 		"wiki_lookup": true, "wiki_search": true, "wiki_neighbors": true,
 		"wiki_list_domains": true, "wiki_audit": true,
-		"wiki_write": false, "wiki_import": false,
+		"wiki_write": false, "wiki_import": false, "wiki_edit_section": false,
 	}
 	seen := map[string]bool{}
 	for _, tool := range res.Tools {
