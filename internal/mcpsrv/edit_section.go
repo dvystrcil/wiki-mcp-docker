@@ -33,7 +33,7 @@ func addEditSection(server *mcp.Server, store *wiki.Store) {
 			"may hold deeper subheadings but no heading of the same or a higher level. Refuses, writing nothing, if the page " +
 			"or section does not exist, if two headings share that name, or if `text` breaks those rules. Read the section " +
 			"first (wiki_lookup with `section`). The response reports `dangling` links in the new text and the page's " +
-			"`schema_violations`, as wiki_write does.",
+			"`schema_violations`, and for a fiction page `bible_link` and `bible_link_hint`, as wiki_write does.",
 		InputSchema: &jsonschema.Schema{
 			Type: "object",
 			Properties: map[string]*jsonschema.Schema{
@@ -73,7 +73,7 @@ func addEditSection(server *mcp.Server, store *wiki.Store) {
 		}
 		dangling, _ := store.DanglingInBody(args.Domain, text)
 		violations, checked := store.ValidatePage(args.Domain, page.TypeDir, updated)
-		return jsonResult(map[string]any{
+		out := map[string]any{
 			"path":                fmt.Sprintf("wiki/%s/%s/%s.md", args.Domain, page.TypeDir, args.Slug),
 			"section":             heading,
 			"bytes":               len(updated),
@@ -81,7 +81,9 @@ func addEditSection(server *mcp.Server, store *wiki.Store) {
 			"schema_checked":      checked,
 			"schema_violations":   violations,
 			"escaped_table_links": escaped,
-		}), nil
+		}
+		addBibleLink(out, args.Domain, updated)
+		return jsonResult(out), nil
 	})
 }
 

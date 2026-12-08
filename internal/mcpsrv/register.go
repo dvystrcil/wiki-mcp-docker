@@ -340,7 +340,8 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 			"[[slug\\|Display]] (an unescaped pipe splits the table cell); the saved body differs from yours by exactly that. " +
 			"When it overwrites a page, the existing frontmatter keeps its key order and spelling: only values you changed change, " +
 			"keys you left out are removed, new keys are appended, and a null/empty key the page lacks is not added " +
-			"(`frontmatter_layout_kept: true`). To change part of a page, wiki_edit_section is cheaper.",
+			"(`frontmatter_layout_kept: true`). To change part of a page, wiki_edit_section is cheaper. " +
+			"For a fiction page, `bible_link` is the page's `bible:` value or \"missing\"; when missing, `bible_link_hint` says what to ask the author.",
 		InputSchema: &jsonschema.Schema{
 			Type: "object",
 			Properties: map[string]*jsonschema.Schema{
@@ -389,7 +390,7 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 		// the violations ride back with it, like `dangling`, so the model
 		// fixes them next turn instead of a human weeks later.
 		violations, checked := store.ValidatePage(args.Domain, args.Type, args.Body)
-		return jsonResult(map[string]any{
+		out := map[string]any{
 			"path":                    fmt.Sprintf("wiki/%s/%s/%s.md", args.Domain, args.Type, args.Slug),
 			"bytes":                   len(args.Body),
 			"dangling":                dangling,
@@ -397,7 +398,9 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 			"schema_violations":       violations,
 			"escaped_table_links":     escaped,
 			"frontmatter_layout_kept": kept,
-		}), nil
+		}
+		addBibleLink(out, args.Domain, args.Body)
+		return jsonResult(out), nil
 	})
 }
 
