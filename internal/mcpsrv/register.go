@@ -334,7 +334,8 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 			"the author the prune). Resolve before moving on so the link graph stays clean. " +
 			"It also includes `schema_violations` -- every way the page breaks the domain's page schema " +
 			"(missing frontmatter `type`, missing required frontmatter keys, missing required `## ` sections, " +
-			"type/domain not matching the path). The page IS written either way; if the list is non-empty, " +
+			"type/domain not matching the path). The page IS written either way, except that a body with no frontmatter `type` " +
+			"is refused and nothing is written, as is a missing or empty `body`; if the list is non-empty, " +
 			"rewrite the page to fix every entry before moving on. `schema_checked: false` means no schema " +
 			"was available, not that the page is clean. " +
 			"`escaped_table_links` counts [[slug|Display]] links inside markdown table rows that were saved as " +
@@ -385,6 +386,17 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 			}
 		}
 		args.Body = body
+		// Lenient schema check (wiki-mcp-docker#1): the write lands and the
+		// violations ride back with it, like `dangling`, so the model fixes
+		// them next turn instead of a human weeks later. The one exception
+		// is a page with no frontmatter `type` at all: that is never a page,
+		// and the #63 incident wrote one over a real page.
+		violations, checked := store.ValidatePage(args.Domain, args.Type, args.Body)
+		for _, v := range violations {
+			if v.Rule == "missing_frontmatter" {
+				return errorResult("missing_frontmatter: " + v.Detail + " Send the full page with its YAML frontmatter (including `type`) at the top; nothing was written"), nil
+			}
+		}
 		if err := store.Write(args.Domain, args.Type, args.Slug, args.Body); err != nil {
 			return errorResult(err.Error()), nil
 		}
@@ -392,10 +404,6 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 		// model sees the deltas inside its own action's response — no
 		// separate audit call needed.
 		dangling, _ := store.DanglingInBody(args.Domain, args.Body)
-		// Lenient schema check (wiki-mcp-docker#1): the write has landed;
-		// the violations ride back with it, like `dangling`, so the model
-		// fixes them next turn instead of a human weeks later.
-		violations, checked := store.ValidatePage(args.Domain, args.Type, args.Body)
 		out := map[string]any{
 			"path":                    fmt.Sprintf("wiki/%s/%s/%s.md", args.Domain, args.Type, args.Slug),
 			"bytes":                   len(args.Body),

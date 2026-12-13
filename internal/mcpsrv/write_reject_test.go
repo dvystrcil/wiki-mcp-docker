@@ -44,3 +44,31 @@ func TestWikiWrite_RefusesMissingOrEmptyBody(t *testing.T) {
 		})
 	}
 }
+
+// #63 AC3: the same incident came back with `missing_frontmatter` (high) in
+// `schema_violations` and the file written anyway. A page with no frontmatter
+// `type` is never a valid page, so that one violation refuses the write.
+// Other violations stay lenient (#1): see
+// TestWikiWrite_ReportsSchemaViolationsButStillWrites.
+func TestWikiWrite_RefusesMissingFrontmatter(t *testing.T) {
+	store, root := storeWithSchema(t)
+	sess := sessionForStore(t, store)
+	for name, slug := range map[string]string{"new page": "zeta", "existing page": "alpha"} {
+		t.Run(name, func(t *testing.T) {
+			p := filepath.Join(root, "fiction", "entities", slug+".md")
+			before, beforeErr := os.ReadFile(p)
+			res := callWriteArgs(t, sess, map[string]any{"domain": "fiction", "type": "entities", "slug": slug,
+				"body": "# Zeta\n\nprose with no frontmatter\n"})
+			if !res.IsError {
+				t.Fatalf("want an error result, got %s", resultText(res))
+			}
+			if !strings.Contains(resultText(res), "missing_frontmatter") {
+				t.Errorf("error should name missing_frontmatter, got %q", resultText(res))
+			}
+			after, afterErr := os.ReadFile(p)
+			if (beforeErr == nil) != (afterErr == nil) || string(after) != string(before) {
+				t.Errorf("a refused write changed %s: before err=%v, after err=%v\n%s", slug, beforeErr, afterErr, after)
+			}
+		})
+	}
+}
