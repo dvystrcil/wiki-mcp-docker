@@ -26,7 +26,13 @@ func sessionFor(t *testing.T, root string) *mcp.ClientSession {
 	if err != nil {
 		t.Fatalf("NewStore: %v", err)
 	}
+	return sessionForStore(t, store)
+}
 
+// sessionForStore is sessionFor for a store the test has set up, e.g. with
+// a schema.
+func sessionForStore(t *testing.T, store *wiki.Store) *mcp.ClientSession {
+	t.Helper()
 	server := mcp.NewServer(&mcp.Implementation{
 		Name: "wiki-mcp-test", Version: "v0.1.0",
 	}, nil)

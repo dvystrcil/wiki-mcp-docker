@@ -66,13 +66,15 @@ func storeWithSchema(t *testing.T) (*wiki.Store, string) {
 
 func TestWikiWrite_ReportsSchemaViolationsButStillWrites(t *testing.T) {
 	store, root := storeWithSchema(t)
-	out := callWrite(t, store, "# Zeta\n\nprose with no frontmatter\n")
+	// A page with no frontmatter `type` at all is refused instead (#63):
+	// TestWikiWrite_RefusesMissingFrontmatter.
+	out := callWrite(t, store, "---\ntype: entity\ndomain: fiction\n---\n## Identity\n\nno Related section\n")
 	if out["schema_checked"] != true {
 		t.Fatalf("schema_checked = %v", out["schema_checked"])
 	}
 	vs, _ := out["schema_violations"].([]any)
-	if len(vs) != 1 || vs[0].(map[string]any)["rule"] != "missing_frontmatter" {
-		t.Fatalf("want one missing_frontmatter, got %v", out["schema_violations"])
+	if len(vs) != 1 || vs[0].(map[string]any)["rule"] != "missing_section" {
+		t.Fatalf("want one missing_section, got %v", out["schema_violations"])
 	}
 	if _, err := os.Stat(filepath.Join(root, "fiction", "entities", "zeta.md")); err != nil {
 		t.Fatalf("lenient: the page must still be written: %v", err)
