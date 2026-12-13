@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/dvystrcil/wiki-mcp-docker/internal/wiki"
 	"github.com/google/jsonschema-go/jsonschema"
@@ -362,6 +363,11 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 		}
 		if e := decodeArgs(req, &args); e != nil {
 			return e, nil
+		}
+		// A body sent under the wrong argument name decodes as "" and used
+		// to overwrite the page with an empty file (#63).
+		if strings.TrimSpace(args.Body) == "" {
+			return errorResult("missing or empty body: send the full page, frontmatter included, as `body`; nothing was written"), nil
 		}
 		// A table row's [[slug|Display]] renders as two broken cells on
 		// Quartz; save the escaped form and report how many were changed.
