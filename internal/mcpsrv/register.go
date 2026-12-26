@@ -102,7 +102,7 @@ func addLookup(server *mcp.Server, store *wiki.Store) {
 		Name:        "wiki_lookup",
 		Annotations: readOnly(),
 		Description: "Fetch a single wiki page by its (domain, slug). Returns the page's frontmatter, body, metadata, " +
-			"`sections` (its headings) and `total_chars`. Use this when you know the exact page you need. For finding pages " +
+			"`sections` (its headings, each with its level, e.g. \"## Identity\") and `total_chars`. Use this when you know the exact page you need. For finding pages " +
 			"by content/keywords, use wiki_search instead. Pages can be long: pass `section` to get one section, or " +
 			"`max_chars` to cap the body (then `offset` = `next_offset` for the rest). " +
 			"Before rewriting an existing page with wiki_write, read it in full (no section, no max_chars).",

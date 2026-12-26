@@ -10,7 +10,7 @@ Phase 3 of dvystrcil/homelab#211.
 | Tool                | Purpose                                                  |
 |---------------------|----------------------------------------------------------|
 | `wiki_list_domains` | List domains (one-ring, homelab, fiction, …).            |
-| `wiki_lookup`       | Fetch one page by (domain, slug).                        |
+| `wiki_lookup`       | Fetch one page by (domain, slug). `sections` lists its headings with their level. |
 | `wiki_search`       | Case-insensitive search across body + frontmatter.       |
 | `wiki_neighbors`    | Pages directly linked via `[[wikilink]]`.                |
 | `wiki_write`        | Create / overwrite a page. Refuses to touch `raw/`. Overwriting keeps the old frontmatter's key order and spelling; only changed values change. |

@@ -28,7 +28,7 @@ func addEditSection(server *mcp.Server, store *wiki.Store) {
 			"including renaming a heading. A section runs from its heading line to the next heading of the same or a higher " +
 			"level, so its subsections are part of it: name the DEEPEST heading that holds the change (to change a line under " +
 			"\"### Physical\", pass \"Physical\", not the \"## Identity\" above it). `section` names the heading as wiki_lookup lists it in `sections`. " +
-			"`text` is the whole new section and must START with a heading of the same level; " +
+			"`text` is the whole new section and must START with a heading of the same level (`sections` shows it); " +
 			"to RENAME a heading, send only the new heading line as `text` (e.g. \"# New Title\") and everything under it is kept, " +
 			"which works for the page title too. Otherwise `text` " +
 			"may hold deeper subheadings but no heading of the same or a higher level. Refuses, writing nothing, if the page " +

@@ -3,6 +3,7 @@ package mcpsrv
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,7 +44,7 @@ func TestWikiLookup_DefaultIsFullBodyPlusOutline(t *testing.T) {
 		t.Fatalf("default lookup must not be truncated: %v", out["truncated"])
 	}
 	secs, _ := out["sections"].([]any)
-	if len(secs) < 2 || secs[1] != "Identity" {
+	if len(secs) < 2 || secs[1] != "## Identity" {
 		t.Fatalf("sections: %v", out["sections"])
 	}
 	if tc, _ := out["total_chars"].(float64); int(tc) != len(body) {
@@ -95,5 +96,39 @@ func TestWikiLookup_MaxCharsPages(t *testing.T) {
 	}
 	if got != whole {
 		t.Fatalf("paged body differs from the full body:\n%q\n%q", got, whole)
+	}
+}
+
+// In twui chat 7ef3f309 (2026-12-26) the model renamed a level-2 heading with
+// "# Summary Table": `sections` listed names without levels, so it guessed.
+func TestWikiLookup_SectionsShowLevels(t *testing.T) {
+	root := t.TempDir()
+	writeWikiFile(t, root, "fiction/entities/jen.md", "---\ntype: entity\n---\n# Jen\n\n## Identity\n\n### Physical\n\nTall.\n")
+	sess := sessionFor(t, root)
+	call := func(args string) *mcp.CallToolResult {
+		t.Helper()
+		res, err := sess.CallTool(t.Context(), &mcp.CallToolParams{Name: "wiki_lookup", Arguments: json.RawMessage(args)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	var out struct {
+		Sections []string `json:"sections"`
+		Section  string   `json:"section"`
+		Body     string   `json:"body"`
+	}
+	// An entry works as `section` just as it is listed.
+	if err := json.Unmarshal([]byte(resultText(call(`{"domain":"fiction","slug":"jen","section":"### Physical"}`))), &out); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"# Jen", "## Identity", "### Physical"}; !slices.Equal(out.Sections, want) {
+		t.Errorf("sections = %q, want %q", out.Sections, want)
+	}
+	if out.Section != "Physical" || out.Body != "### Physical\n\nTall.\n" {
+		t.Errorf("section = %q, body = %q", out.Section, out.Body)
+	}
+	if got := resultText(call(`{"domain":"fiction","slug":"jen","section":"Nope"}`)); !strings.Contains(got, "# Jen | ## Identity | ### Physical") {
+		t.Errorf("unknown-section error does not list levels: %s", got)
 	}
 }
