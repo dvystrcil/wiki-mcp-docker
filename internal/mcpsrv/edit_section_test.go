@@ -84,7 +84,8 @@ func TestWikiEditSection_KeepsSpacingAndTakesSubsections(t *testing.T) {
 	root, path := editFixture(t)
 	sess := sessionFor(t, root)
 	res := callEdit(t, sess, map[string]any{"domain": "fiction", "slug": "turf-war",
-		"section": "## chronological sequence", "text": "## Chronological Sequence\n\nCollapsed."})
+		"section": "## chronological sequence", "text": "## Chronological Sequence\n\nCollapsed.",
+		"remove_subsections": []string{"~Year +10 — Bounty Incident", "~Year +15 — Inner-City Turf War; Final War Arc"}})
 	if res.IsError {
 		t.Fatalf("edit refused: %s", resultText(res))
 	}
