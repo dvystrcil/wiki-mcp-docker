@@ -33,10 +33,13 @@ func headings(body string) []heading {
 	return out
 }
 
+// sectionNames lists the headings with their level ("## Identity"): a model
+// that renames one must send the same level, and without it had to guess.
+// Every `section` argument takes an entry as listed.
 func sectionNames(hs []heading) []string {
 	names := make([]string, 0, len(hs))
 	for _, h := range hs {
-		names = append(names, h.text)
+		names = append(names, strings.Repeat("#", h.level)+" "+h.text)
 	}
 	return names
 }
