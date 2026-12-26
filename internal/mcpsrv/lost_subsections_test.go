@@ -35,7 +35,7 @@ None.
 
 // #55 replay (2026-12-25, qwen4, v0.1.56): the model read "Identity" with
 // max_chars 2000, took the cut text for the whole section and sent it back
-// with one subsection added. Eight subsections (10 KB) were deleted, the
+// with one subsection added. Seven subsections (about 10 KB) were deleted, the
 // schema check passed and the author was told "Done".
 func TestWikiEditSection_RefusesToLoseSubsections(t *testing.T) {
 	cases := map[string]struct {
