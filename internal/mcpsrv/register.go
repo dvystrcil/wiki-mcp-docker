@@ -335,7 +335,8 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 			"It also includes `schema_violations` -- every way the page breaks the domain's page schema " +
 			"(missing frontmatter `type`, missing required frontmatter keys, missing required `## ` sections, " +
 			"type/domain not matching the path). The page IS written either way, except that a body with no frontmatter `type` " +
-			"is refused and nothing is written, as is a missing or empty `body`; if the list is non-empty, " +
+			"is refused and nothing is written, as is a missing or empty `body`, and a rewrite that leaves out a section the page has " +
+			"now (name it in `remove_sections` only when the author asked to delete it); if the list is non-empty, " +
 			"rewrite the page to fix every entry before moving on. `schema_checked: false` means no schema " +
 			"was available, not that the page is clean. " +
 			"`escaped_table_links` counts [[slug|Display]] links inside markdown table rows that were saved as " +
@@ -351,16 +352,19 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 				"type":   {Type: "string", Description: "Page type: the folder (entities, concepts, sources, syntheses) or the page's own type (entity, concept, source, synthesis).", Enum: []any{"entities", "concepts", "sources", "syntheses", "entity", "concept", "source", "synthesis"}},
 				"slug":   {Type: "string", Description: "Slug (filename without .md). Must be lowercase-kebab."},
 				"body":   {Type: "string", Description: "Full page content including YAML frontmatter at the top."},
+				"remove_sections": {Type: "array", Items: &jsonschema.Schema{Type: "string"},
+					Description: "Optional. Headings of existing sections this rewrite deletes or renames, subsections included. Only when the author asked for that."},
 			},
 			Required: []string{"domain", "type", "slug", "body"},
 		},
 	}
 	server.AddTool(tool, func(_ context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var args struct {
-			Domain string `json:"domain"`
-			Type   string `json:"type"`
-			Slug   string `json:"slug"`
-			Body   string `json:"body"`
+			Domain string   `json:"domain"`
+			Type   string   `json:"type"`
+			Slug   string   `json:"slug"`
+			Body   string   `json:"body"`
+			Remove []string `json:"remove_sections"`
 		}
 		if e := decodeArgs(req, &args); e != nil {
 			return e, nil
@@ -380,7 +384,9 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 		// Rewriting an existing page keeps its frontmatter's order and
 		// spelling; only changed values change (llm-wiki 590f42d).
 		kept := false
+		var lost []string // sections of the old page the new body leaves out
 		if page, err := store.Lookup(args.Domain, args.Slug); err == nil && page.TypeDir == args.Type {
+			lost = lostSections(args.Domain, page.Body, body, args.Remove)
 			if raw, err := os.ReadFile(page.Path); err == nil {
 				body, kept = keepFrontmatterLayout(string(raw), body)
 			}
@@ -396,6 +402,9 @@ func addWrite(server *mcp.Server, store *wiki.Store) {
 			if v.Rule == "missing_frontmatter" {
 				return errorResult("missing_frontmatter: " + v.Detail + " Send the full page with its YAML frontmatter (including `type`) at the top; nothing was written"), nil
 			}
+		}
+		if len(lost) > 0 {
+			return errorResult(lostSectionsMessage(args.Slug, lost)), nil
 		}
 		if err := store.Write(args.Domain, args.Type, args.Slug, args.Body); err != nil {
 			return errorResult(err.Error()), nil
