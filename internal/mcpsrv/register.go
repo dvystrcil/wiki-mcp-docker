@@ -324,14 +324,13 @@ func addNeighbors(server *mcp.Server, store *wiki.Store) {
 func addWrite(server *mcp.Server, store *wiki.Store) {
 	tool := &mcp.Tool{
 		Name: "wiki_write",
-		Description: "Create or overwrite a wiki page. Writes to the local mount; a git-sync sidecar in the deploy pod " +
-			"commits + pushes on a separate schedule. WILL REFUSE: writes under raw/ (immutable per AGENTS.md), invalid " +
+		Description: "Create or overwrite a wiki page; it is committed and pushed a little later. " +
+			"WILL REFUSE: writes under raw/ (immutable per AGENTS.md), invalid " +
 			"domain/slug (must be lowercase-kebab), or an invalid type (a folder: entities/concepts/sources/syntheses, or the page's type: entity/concept/source/synthesis). " +
 			"Provide the FULL page body including the YAML frontmatter. " +
 			"The response includes a `dangling` list — any [[wikilink]] in the body you just wrote that doesn't " +
-			"resolve to an existing page in any domain. Each entry is either a target you should write next " +
-			"(offer the author a stub) or a slug typo / speculative reference that should be pruned (offer " +
-			"the author the prune). Resolve before moving on so the link graph stays clean. " +
+			"resolve to an existing page in any domain. Each is a page to write next (offer the author a stub) " +
+			"or a typo / speculative link to prune (offer the author the prune). Resolve them before moving on. " +
 			"It also includes `schema_violations` -- every way the page breaks the domain's page schema " +
 			"(missing frontmatter `type`, missing required frontmatter keys, missing required `## ` sections, " +
 			"type/domain not matching the path). The page IS written either way, except that a body with no frontmatter `type` " +
